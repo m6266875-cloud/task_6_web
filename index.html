@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Vantage — Infrastructure Observability</title>
+<link rel="stylesheet" href="style.css" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useRef, useCallback } = React;
+
+const NAV_ITEMS = [
+  { id: "platform", label: "platform", idx: "01" },
+  { id: "features", label: "features", idx: "02" },
+  { id: "metrics", label: "metrics", idx: "03" },
+  { id: "contact", label: "contact", idx: "04" },
+];
+
+function useScrolled(threshold = 12) {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > threshold);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [threshold]);
+  return scrolled;
+}
+
+function useReveal() {
+  const ref = useRef(null);
+  const [inView, setInView] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((e) => {
+          if (e.isIntersecting) {
+            setInView(true);
+            obs.unobserve(el);
+          }
+        });
+      },
+      { threshold: 0.15 }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+  return [ref, inView];
+}
+
+function Reveal({ children, className = "" }) {
+  const [ref, inView] = useReveal();
+  return (
+    <div ref={ref} className={`reveal ${inView ? "in" : ""} ${className}`}>
+      {children}
+    </div>
+  );
+}
+
+function Nav() {
+  const scrolled = useScrolled();
+  const [open, setOpen] = useState(false);
+
+  const handleClick = (id) => {
+    setOpen(false);
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  return (
+    <>
+      <nav className={`nav ${scrolled ? "scrolled" : ""}`}>
+        <div className="nav-inner">
+          <a href="#top" className="brand" onClick={(e) => { e.preventDefault(); window.scrollTo({top:0, behavior:"smooth"}); }}>
+            <span className="brand-mark">V</span>
+            Vantage
+          </a>
+          <div className="nav-links">
+            {NAV_ITEMS.map((item) => (
+              <a
+                key={item.id}
+                href={`#${item.id}`}
+                className="nav-link"
+                onClick={(e) => { e.preventDefault(); handleClick(item.id); }}
+              >
+                <span className="idx">{item.idx}</span>{item.label}
+              </a>
+            ))}
+            <button className="nav-cta" onClick={() => handleClick("contact")}>get_started()</button>
+          </div>
+          <button
+            className={`nav-toggle ${open ? "open" : ""}`}
+            aria-label="Toggle menu"
+            aria-expanded={open}
+            onClick={() => setOpen((o) => !o)}
+          >
+            <span></span><span></span><span></span>
+          </button>
+        </div>
+      </nav>
+      <div className={`mobile-menu ${open ? "open" : ""}`}>
+        {NAV_ITEMS.map((item) => (
+          <a
+            key={item.id}
+            href={`#${item.id}`}
+            className="nav-link"
+            onClick={(e) => { e.preventDefault(); handleClick(item.id); }}
+          >
+            <span className="idx">{item.idx}</span>{item.label}
+          </a>
+        ))}
+        <button className="nav-cta" onClick={() => handleClick("contact")}>get_started()</button>
+      </div>
+    </>
+  );
+}
+
+const LOG_LINES = [
+  { time: "04:12:01", tag: "OK", tone: "ok", msg: "deploy edge-us-east-2 succeeded (38ms)" },
+  { time: "04:12:03", tag: "INFO", tone: "info", msg: "trace sampled — p99 latency 112ms" },
+  { time: "04:12:06", tag: "WARN", tone: "warn", msg: "memory 78% on worker-7, autoscaling +2" },
+  { time: "04:12:09", tag: "OK", tone: "ok", msg: "autoscale complete — 9 workers healthy" },
+  { time: "04:12:13", tag: "INFO", tone: "info", msg: "anomaly check passed, 0 alerts" },
+];
+
+function Terminal() {
+  const [visible, setVisible] = useState(0);
+
+  useEffect(() => {
+    if (visible >= LOG_LINES.length) return;
+    const t = setTimeout(() => setVisible((v) => v + 1), 550);
+    return () => clearTimeout(t);
+  }, [visible]);
+
+  return (
+    <div className="terminal">
+      <div className="terminal-bar">
+        <span className="terminal-dot"></span>
+        <span className="terminal-dot"></span>
+        <span className="terminal-dot"></span>
+        <span className="terminal-title">vantage — live feed</span>
+      </div>
+      <div className="terminal-body">
+        {LOG_LINES.slice(0, visible).map((l, i) => (
+          <div className="term-line" key={i} style={{ animationDelay: "0ms" }}>
+            <span className="term-time">{l.time}</span>
+            <span className={`term-tag ${l.tone}`}>{l.tag}</span>
+            <span className="term-msg">{l.msg}</span>
+          </div>
+        ))}
+        {visible >= LOG_LINES.length && (
+          <div className="term-line" style={{ opacity: 1 }}>
+            <span className="term-time">04:12:14</span>
+            <span className="term-cursor"></span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Hero() {
+  return (
+    <section className="hero" id="top">
+      <div className="container">
+        <div className="hero-grid">
+          <div>
+            <Reveal>
+              <span className="eyebrow"><span className="dot"></span>ALL SYSTEMS OPERATIONAL</span>
+              <h1>Observability for teams who ship <span className="hl">faster than they sleep.</span></h1>
+              <p>Vantage traces every request, flags every anomaly, and puts your whole stack on one pane of glass — before your customers notice anything's wrong.</p>
+              <div className="hero-actions">
+                <button className="btn-primary" onClick={() => document.getElementById("contact")?.scrollIntoView({behavior:"smooth"})}>Start free trial</button>
+                <button className="btn-secondary" onClick={() => document.getElementById("features")?.scrollIntoView({behavior:"smooth"})}>See how it works</button>
+              </div>
+            </Reveal>
+          </div>
+          <Reveal>
+            <Terminal />
+          </Reveal>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const FEATURES = [
+  { icon: "◆", title: "Real-time tracing", desc: "Follow a single request across every service boundary, with full context preserved end to end." },
+  { icon: "▲", title: "Smart alerting", desc: "Anomaly detection tuned to your baseline, not static thresholds that page you at 3am for nothing." },
+  { icon: "●", title: "Unified dashboards", desc: "Logs, metrics, and traces in one view — no more tab-switching between four different tools." },
+  { icon: "◈", title: "Root-cause replay", desc: "Step backward through system state at the moment of failure to see exactly what broke." },
+  { icon: "▣", title: "Team workspaces", desc: "Scoped access and shared views so on-call rotations see only what they need to act on." },
+  { icon: "◐", title: "Cost-aware scaling", desc: "Autoscaling recommendations that weigh latency against spend, not just CPU load." },
+];
+
+function Features() {
+  return (
+    <section className="features" id="features">
+      <div className="container">
+        <Reveal>
+          <div className="section-head">
+            <span className="section-label">// 02 — features</span>
+            <h2>Everything your on-call engineer wishes they had at 3am.</h2>
+            <p>Built for the moment something breaks — not just the dashboard you check when things are fine.</p>
+          </div>
+        </Reveal>
+        <Reveal>
+          <div className="feature-grid">
+            {FEATURES.map((f, i) => (
+              <div className="feature-card" key={i}>
+                <div className="feature-icon">{f.icon}</div>
+                <h3>{f.title}</h3>
+                <p>{f.desc}</p>
+              </div>
+            ))}
+          </div>
+        </Reveal>
+      </div>
+    </section>
+  );
+}
+
+function MetricsSlider() {
+  const [requests, setRequests] = useState(500);
+  const [services, setServices] = useState(12);
+
+  const costSaved = Math.round((requests * 0.4 + services * 18) * 1.0);
+  const incidentsCaught = Math.max(1, Math.round((requests / 120) + (services / 4)));
+
+  return (
+    <section id="metrics">
+      <div className="container">
+        <Reveal>
+          <div className="section-head">
+            <span className="section-label">// 03 — estimate your impact</span>
+            <h2>Drag the sliders to match your stack.</h2>
+            <p>A rough model of what Vantage typically catches and saves for a team your size.</p>
+          </div>
+        </Reveal>
+        <Reveal>
+          <div className="metrics-panel">
+            <div className="metrics-row">
+              <div>
+                <div className="metric-label">
+                  <span>Requests per second</span>
+                  <b>{requests}</b>
+                </div>
+                <input
+                  type="range" min="10" max="5000" step="10"
+                  value={requests}
+                  onChange={(e) => setRequests(Number(e.target.value))}
+                  aria-label="Requests per second"
+                />
+              </div>
+              <div>
+                <div className="metric-label">
+                  <span>Services in your stack</span>
+                  <b>{services}</b>
+                </div>
+                <input
+                  type="range" min="1" max="80" step="1"
+                  value={services}
+                  onChange={(e) => setServices(Number(e.target.value))}
+                  aria-label="Number of services"
+                />
+              </div>
+            </div>
+            <div className="metric-result">
+              <span className="big">${costSaved.toLocaleString()}</span>
+              <span className="cap">est. monthly incident cost avoided</span>
+            </div>
+            <div className="metric-result" style={{marginTop: 8, paddingTop: 0, borderTop: "none"}}>
+              <span className="big" style={{fontSize:"1.6rem", color:"var(--text)"}}>{incidentsCaught}</span>
+              <span className="cap">incidents typically caught pre-customer-impact / month</span>
+            </div>
+          </div>
+        </Reveal>
+      </div>
+    </section>
+  );
+}
+
+function validate(fields) {
+  const errors = {};
+  if (!fields.name.trim()) errors.name = "Tell us who you are.";
+  if (!fields.email.trim()) {
+    errors.email = "Email is required.";
+  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.email)) {
+    errors.email = "That doesn't look like a valid email.";
+  }
+  if (!fields.message.trim()) {
+    errors.message = "Add a short message so we know how to help.";
+  } else if (fields.message.trim().length < 10) {
+    errors.message = "A little more detail helps — 10+ characters.";
+  }
+  return errors;
+}
+
+function ContactForm() {
+  const [fields, setFields] = useState({ name: "", email: "", message: "" });
+  const [errors, setErrors] = useState({});
+  const [touched, setTouched] = useState({});
+  const [submitting, setSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+
+  const handleChange = (key) => (e) => {
+    const value = e.target.value;
+    setFields((f) => ({ ...f, [key]: value }));
+    if (touched[key]) {
+      setErrors((prev) => ({ ...validate({ ...fields, [key]: value }) }));
+    }
+  };
+
+  const handleBlur = (key) => () => {
+    setTouched((t) => ({ ...t, [key]: true }));
+    setErrors(validate(fields));
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    const errs = validate(fields);
+    setErrors(errs);
+    setTouched({ name: true, email: true, message: true });
+    if (Object.keys(errs).length > 0) return;
+
+    setSubmitting(true);
+    setTimeout(() => {
+      setSubmitting(false);
+      setSubmitted(true);
+    }, 900);
+  };
+
+  if (submitted) {
+    return (
+      <div className="success-msg">
+        ✓ Message received — we typically reply within one business day.
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={handleSubmit} noValidate>
+      <div className="field">
+        <label htmlFor="name">Name</label>
+        <input
+          id="name" type="text" value={fields.name}
+          onChange={handleChange("name")} onBlur={handleBlur("name")}
+          className={touched.name && errors.name ? "err" : ""}
+          placeholder="Ada Lovelace"
+        />
+        <div className={`field-error ${touched.name && errors.name ? "show" : ""}`}>{errors.name}</div>
+      </div>
+      <div className="field">
+        <label htmlFor="email">Work email</label>
+        <input
+          id="email" type="email" value={fields.email}
+          onChange={handleChange("email")} onBlur={handleBlur("email")}
+          className={touched.email && errors.email ? "err" : ""}
+          placeholder="ada@company.com"
+        />
+        <div className={`field-error ${touched.email && errors.email ? "show" : ""}`}>{errors.email}</div>
+      </div>
+      <div className="field">
+        <label htmlFor="message">What are you looking to solve?</label>
+        <textarea
+          id="message" value={fields.message}
+          onChange={handleChange("message")} onBlur={handleBlur("message")}
+          className={touched.message && errors.message ? "err" : ""}
+          placeholder="We're seeing intermittent latency spikes across our checkout service…"
+        />
+        <div className={`field-error ${touched.message && errors.message ? "show" : ""}`}>{errors.message}</div>
+      </div>
+      <button type="submit" className="submit-btn" disabled={submitting}>
+        {submitting ? "sending…" : "Send message"}
+      </button>
+    </form>
+  );
+}
+
+function Contact() {
+  return (
+    <section id="contact">
+      <div className="container">
+        <Reveal>
+          <div className="section-head">
+            <span className="section-label">// 04 — contact</span>
+            <h2>Talk to an engineer, not a sales script.</h2>
+            <p>Tell us what's breaking and we'll show you how Vantage would have caught it.</p>
+          </div>
+        </Reveal>
+        <Reveal>
+          <div className="contact-grid">
+            <div className="contact-info">
+              <h3>Response time: same day</h3>
+              <p>We route every message straight to the on-call solutions engineer for your region — no ticket queue.</p>
+              <div className="contact-meta">
+                <div><span>email </span>hello@vantage.dev</div>
+                <div><span>status </span>status.vantage.dev</div>
+                <div><span>hours </span>Mon–Fri, 9:00–18:00 UTC</div>
+              </div>
+            </div>
+            <div>
+              <ContactForm />
+            </div>
+          </div>
+        </Reveal>
+      </div>
+    </section>
+  );
+}
+
+function Footer() {
+  return (
+    <footer>
+      <div className="container footer-inner">
+        <p>© 2026 Vantage Systems — built for uptime.</p>
+        <p>v2.4.1 · status: operational</p>
+      </div>
+    </footer>
+  );
+}
+
+function App() {
+  return (
+    <>
+      <Nav />
+      <Hero />
+      <Features />
+      <MetricsSlider />
+      <Contact />
+      <Footer />
+    </>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
